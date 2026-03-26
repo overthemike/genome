@@ -3,7 +3,7 @@
  * @module @synpatico/genome
  */
 
-import { hash, xxHash32 } from "./hash"
+import { hash, xxHash32 } from './hash'
 
 /**
  * Bit flags for different JavaScript types used in structure hashing
@@ -66,7 +66,7 @@ export let STRUCTURE_INFO_CACHE = new WeakMap<
  * @private
  */
 const isObject = (x: unknown): x is object =>
-	typeof x === "object" && x !== null && !Array.isArray(x)
+	typeof x === 'object' && x !== null && !Array.isArray(x)
 
 /**
  * Gets or creates a deterministic bit value for a given key using xxHash32.
@@ -90,6 +90,21 @@ const getBit = (key: string): bigint => {
 export interface StructureIdConfig {
 	/** Whether to generate new IDs on collision (default: false) */
 	newIdOnCollision?: boolean
+	/**
+	 * When true, arrays with different lengths but the same element shapes
+	 * will produce the same structure ID. Distinct element shapes within
+	 * an array are still differentiated. (default: false)
+	 *
+	 * @example
+	 * // Same ID:
+	 * generateStructureId({ items: [1, 2, 3] }, { ignoreArrayLength: true })
+	 * generateStructureId({ items: [1, 2] },    { ignoreArrayLength: true })
+	 *
+	 * // Different ID (different element shapes):
+	 * generateStructureId({ items: [1, 'a'] },         { ignoreArrayLength: true })
+	 * generateStructureId({ items: [{ id: 1 }, 'a'] }, { ignoreArrayLength: true })
+	 */
+	ignoreArrayLength?: boolean
 }
 
 /**
@@ -98,6 +113,7 @@ export interface StructureIdConfig {
  */
 let globalConfig: StructureIdConfig = {
 	newIdOnCollision: false,
+	ignoreArrayLength: false,
 }
 
 /**
@@ -123,18 +139,18 @@ export function getStructureIdConfig(): StructureIdConfig {
 /**
  * Generates a unique, deterministic structure ID for any JavaScript value.
  * The ID captures the complete shape and type information hierarchically.
- * 
+ *
  * @param obj - The value to generate a structure ID for
  * @param config - Optional configuration to override global settings
  * @returns A hierarchical structure ID in format "L0:hash-L1:hash-L2:hash..."
- * 
+ *
  * @example
  * ```javascript
  * const obj = { users: [{ id: 1, name: "John" }] };
  * const id = generateStructureId(obj);
  * // Returns: "L0:384729-L1:8374629-L2:9283746"
  * ```
- * 
+ *
  * @example
  * ```javascript
  * // Empty objects and arrays have special IDs
@@ -146,12 +162,13 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 	const emptyObj = isObject(obj) && Object.keys(obj).length === 0
 	const emptyArr = Array.isArray(obj) && (obj as unknown[]).length === 0
 
-	if (emptyObj) return "{}"
-	if (emptyArr) return "[]"
+	if (emptyObj) return '{}'
+	if (emptyArr) return '[]'
 
-	const effectiveConfig = config || globalConfig
+	const effectiveConfig = config ?? globalConfig
+	const ignoreArrayLength = effectiveConfig.ignoreArrayLength ?? false
 
-	if (typeof obj !== "object" || obj === null) {
+	if (typeof obj !== 'object' || obj === null) {
 		return `L0:${TYPE_BITS[typeof obj] || BigInt(0)}-L1:${TYPE_BITS[typeof obj] || BigInt(0)}`
 	}
 
@@ -170,9 +187,9 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 	 * @private
 	 */
 	const getType = (value: unknown): string => {
-		if (value === null) return "null"
-		if (value === undefined) return "undefined"
-		if (Array.isArray(value)) return "array"
+		if (value === null) return 'null'
+		if (value === undefined) return 'undefined'
+		if (Array.isArray(value)) return 'array'
 		return typeof value
 	}
 
@@ -184,14 +201,14 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 	 * @private
 	 */
 	const getObjectSignature = (obj: object, path: string[]): string => {
-		const type = Array.isArray(obj) ? "array" : "object"
+		const type = Array.isArray(obj) ? 'array' : 'object'
 
-		if (type === "object") {
-			const keys = Object.keys(obj).sort().join(",")
-			return `${path.join(".")}.{${keys}}`
+		if (type === 'object') {
+			const keys = Object.keys(obj).sort().join(',')
+			return `${path.join('.')}.{${keys}}`
 		}
 
-		return `${path.join(".")}.[${(obj as unknown[]).length}]`
+		return `${path.join('.')}.[${(obj as unknown[]).length}]`
 	}
 
 	/**
@@ -203,14 +220,14 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 	 */
 	const processStructure = (value: unknown, level = 0, path: string[] = []): void => {
 		if (!levelHashes[level]) {
-			levelHashes[level] = BigInt(1)<< BigInt(level)
+			levelHashes[level] = BigInt(1) << BigInt(level)
 		}
 
 		const type = getType(value)
 
 		levelHashes[level] += TYPE_BITS[type] || BigInt(0)
 
-		if (type !== "object" && type !== "array") {
+		if (type !== 'object' && type !== 'array') {
 			return
 		}
 
@@ -235,7 +252,7 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 				(Array.isArray(value) && (value as unknown[]).length === 0)
 
 			if (!isRootLevel || !isEmpty) {
-				if (type === "object") {
+				if (type === 'object') {
 					const objValue = value as Record<string, unknown>
 
 					const keys = Object.keys(objValue).sort()
@@ -246,29 +263,56 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 						const keyBit = getBit(key)
 						levelHashes[level] += keyBit * multiplier
 
-						levelHashes[level] += (TYPE_BITS[propType] || BigInt(0))* multiplier
+						levelHashes[level] += (TYPE_BITS[propType] || BigInt(0)) * multiplier
 
 						multiplier++
 
 						processStructure(objValue[key], level + 1, [...path, key])
 					}
-				} else if (type === "array") {
+				} else if (type === 'array') {
 					const arrayValue = value as unknown[]
 
-					const lengthBit = getBit(`length:${arrayValue.length}`)
-					levelHashes[level] += lengthBit
+					if (!ignoreArrayLength) {
+						// Default behavior — length and per-index bits baked in
+						const lengthBit = getBit(`length:${arrayValue.length}`)
+						levelHashes[level] += lengthBit
 
-					let multiplier = BigInt(1)
-					for (let i = 0; i < arrayValue.length; i++) {
-						const itemType = getType(arrayValue[i])
-						const indexBit = getBit(`[${i}]`)
-						levelHashes[level] += indexBit * multiplier
+						let multiplier = BigInt(1)
+						for (let i = 0; i < arrayValue.length; i++) {
+							const itemType = getType(arrayValue[i])
+							const indexBit = getBit(`[${i}]`)
+							levelHashes[level] += indexBit * multiplier
 
-						levelHashes[level] += (TYPE_BITS[itemType] || BigInt(0)) * multiplier
+							levelHashes[level] += (TYPE_BITS[itemType] || BigInt(0)) * multiplier
 
-						multiplier++
+							multiplier++
 
-						processStructure(arrayValue[i], level + 1, [...path, `[${i}]`])
+							processStructure(arrayValue[i], level + 1, [...path, `[${i}]`])
+						}
+					} else {
+						// Shape-only mode — hash unique element shapes, ignore cardinality.
+						// All array positions use the sentinel path "[*]" so the hash is
+						// position-independent. Distinct shapes within the same array are
+						// still differentiated (e.g. [number, string] !== [number]).
+						const seenShapes = new Set<string>()
+
+						for (const item of arrayValue) {
+							const itemType = getType(item)
+							const shapeKey =
+								itemType === 'object' || itemType === 'array'
+									? getObjectSignature(item as object, [...path, '[*]'])
+									: `scalar:${itemType}`
+
+							if (!seenShapes.has(shapeKey)) {
+								seenShapes.add(shapeKey)
+								levelHashes[level] += getBit(shapeKey)
+								processStructure(item, level + 1, [...path, '[*]'])
+							}
+						}
+
+						// Sentinel so array containers still differ from object containers
+						// when no length/index bits are present
+						levelHashes[level] += getBit('array:variadic')
 					}
 				}
 			}
@@ -282,9 +326,9 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 		.sort(([a], [b]) => Number(a) - Number(b))
 		.map(([level, hash]) => `L${level}:${hash}`)
 
-	const structureSignature = structureLevels.join("-")
+	const structureSignature = structureLevels.join('-')
 
-	if (typeof obj === "object" && obj !== null) {
+	if (typeof obj === 'object' && obj !== null) {
 		OBJECT_SIGNATURE_CACHE.set(obj, structureSignature)
 	}
 
@@ -300,13 +344,13 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 		.sort(([a], [b]) => Number(a) - Number(b))
 		.map(([level, hash]) => `L${level}:${hash}`)
 
-	const finalId = idParts.join("-")
+	const finalId = idParts.join('-')
 
-	if (!effectiveConfig?.newIdOnCollision && typeof obj === "object" && obj !== null) {
+	if (!effectiveConfig?.newIdOnCollision && typeof obj === 'object' && obj !== null) {
 		OBJECT_ID_CACHE.set(obj, finalId)
 	}
 
-	if (typeof obj === "object" && obj !== null && STRUCTURE_INFO_CACHE.has(obj)) {
+	if (typeof obj === 'object' && obj !== null && STRUCTURE_INFO_CACHE.has(obj)) {
 		STRUCTURE_INFO_CACHE.delete(obj)
 	}
 
@@ -320,16 +364,16 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
  * @private
  */
 function calculateIdLevels(id: string): number {
-	return id.split("-").length
+	return id.split('-').length
 }
 
 /**
  * Gets the structure signature (without L0 collision counter) for an object.
  * This signature represents the object's shape and is used for collision detection.
- * 
+ *
  * @param obj - The object to get a signature for
  * @returns A signature string like "L1:hash-L2:hash" or "type:primitive" for primitives
- * 
+ *
  * @example
  * ```javascript
  * const sig1 = getStructureSignature({ id: 1, name: "John" });
@@ -338,7 +382,7 @@ function calculateIdLevels(id: string): number {
  * ```
  */
 export function getStructureSignature(obj: unknown): string {
-	if (typeof obj !== "object" || obj === null) {
+	if (typeof obj !== 'object' || obj === null) {
 		return `type:${typeof obj}`
 	}
 
@@ -347,7 +391,7 @@ export function getStructureSignature(obj: unknown): string {
 	}
 
 	const tempId = generateStructureId(obj, { newIdOnCollision: false })
-	const signature = tempId.split("-").slice(1).join("-")
+	const signature = tempId.split('-').slice(1).join('-')
 
 	OBJECT_SIGNATURE_CACHE.set(obj, signature)
 
@@ -357,10 +401,10 @@ export function getStructureSignature(obj: unknown): string {
 /**
  * Registers a structure with a specific collision count.
  * Used to pre-populate collision counters for known structures.
- * 
+ *
  * @param obj - The object whose structure to register
  * @param collisionCount - The collision count to set for this structure
- * 
+ *
  * @example
  * ```javascript
  * const template = { id: 0, name: "" };
@@ -375,9 +419,9 @@ export function registerStructure(obj: unknown, collisionCount: number): void {
 /**
  * Batch registers multiple structures with their collision counts.
  * Useful for pre-populating the collision counter from saved state.
- * 
+ *
  * @param registrations - Array of structure-count pairs to register
- * 
+ *
  * @example
  * ```javascript
  * registerStructures([
@@ -410,9 +454,9 @@ export interface StructureRegistration {
 /**
  * Registers structure signatures directly without needing object instances.
  * Useful for importing collision state from external sources.
- * 
+ *
  * @param signatures - Array of signature-count pairs to register
- * 
+ *
  * @example
  * ```javascript
  * registerStructureSignatures([
@@ -430,11 +474,11 @@ export function registerStructureSignatures(signatures: Array<StructureRegistrat
 /**
  * Gets comprehensive structure information including ID, depth levels, and collision count.
  * Caches results for performance optimization.
- * 
+ *
  * @param obj - The object to analyze
  * @param config - Optional configuration to override global settings
  * @returns Structure information object
- * 
+ *
  * @example
  * ```javascript
  * const info = getStructureInfo({ users: [{ id: 1, name: "John" }] });
@@ -454,9 +498,9 @@ export function getStructureInfo(
 	levels: number
 	collisionCount: number
 } {
-	const effectiveConfig = config || globalConfig
+	const effectiveConfig = config ?? globalConfig
 
-	if (typeof obj !== "object" || obj === null) {
+	if (typeof obj !== 'object' || obj === null) {
 		const id = generateStructureId(obj, { newIdOnCollision: false })
 		return {
 			id,
@@ -475,7 +519,7 @@ export function getStructureInfo(
 
 	const structureSignature = OBJECT_SIGNATURE_CACHE.has(obj)
 		? (OBJECT_SIGNATURE_CACHE.get(obj) as string)
-		: generateStructureId(obj, { newIdOnCollision: false }).split("-").slice(1).join("-")
+		: generateStructureId(obj, { newIdOnCollision: false }).split('-').slice(1).join('-')
 
 	const collisionCount = STRUCTURE_HASH_COUNTER.get(structureSignature) || 0
 
@@ -483,7 +527,7 @@ export function getStructureInfo(
 	if (effectiveConfig.newIdOnCollision) {
 		const l0Hash = BigInt(collisionCount)
 		const l0Part = `L0:${l0Hash}`
-		id = [l0Part, structureSignature].join("-")
+		id = [l0Part, structureSignature].join('-')
 	} else {
 		id = OBJECT_ID_CACHE.has(obj)
 			? (OBJECT_ID_CACHE.get(obj) as string)
@@ -506,7 +550,7 @@ export function getStructureInfo(
 /**
  * Resets all global state including caches and collision counters.
  * Useful for testing or when you need to start fresh.
- * 
+ *
  * @example
  * ```javascript
  * resetState(); // Clear all caches and counters
@@ -541,9 +585,9 @@ export interface StructureState {
 /**
  * Exports the current state of the structure ID system.
  * Useful for persisting state across sessions or sharing between environments.
- * 
+ *
  * @returns The current state including key mappings and collision counters
- * 
+ *
  * @example
  * ```javascript
  * const state = exportStructureState();
@@ -570,9 +614,9 @@ export function exportStructureState(): StructureState {
 /**
  * Imports a previously exported structure state.
  * Resets current state before importing to ensure clean slate.
- * 
+ *
  * @param state - The state to import
- * 
+ *
  * @example
  * ```javascript
  * const savedState = JSON.parse(localStorage.getItem('genomeState'));
@@ -602,11 +646,11 @@ export function importStructureState(state: StructureState): void {
 /**
  * Generates a compact, fixed-length structure ID using SHA-256 hashing.
  * Useful when you need consistent-length IDs regardless of object depth.
- * 
+ *
  * @param obj - The object to generate a compact ID for
  * @param config - Optional configuration to override global settings
  * @returns A 64-character hexadecimal hash string
- * 
+ *
  * @example
  * ```javascript
  * const compactId = getCompactId({ users: [{ id: 1, name: "John" }] });
@@ -622,11 +666,11 @@ export const getCompactId = (obj: unknown, config?: StructureIdConfig): string =
 /**
  * Gets structure information with a compact ID format.
  * Combines the comprehensive analysis of getStructureInfo with compact ID generation.
- * 
+ *
  * @param obj - The object to analyze
  * @param config - Optional configuration to override global settings
  * @returns Structure info with compact hash ID
- * 
+ *
  * @example
  * ```javascript
  * const info = getCompactInfo({ users: [] });

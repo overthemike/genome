@@ -256,12 +256,5 @@ const complexNestedObject: Level1 = {
 	],
 }
 
-// To access the deepest nested value:
-const deepestValue =
-	complexNestedObject.system.component.resource.api.service.module.component.subComponent
-		.configuration.finalValue
-
-console.log("Deepest nested value:", deepestValue)
-
 // Export for use elsewhere
 export default complexNestedObject
