@@ -47,12 +47,12 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/synpatico/genome.git"
+		"url": "https://github.com/overthemike/genome.git"
 	},
 	"bugs": {
-		"url": "https://github.com/synpatico/gnome/issues"
+		"url": "https://github.com/overthemike/gnome/issues"
 	},
-	"homepage": "https://github.com/synpatico/genome",
+	"homepage": "https://github.com/overthemike/genome",
 	"directories": {
 		"test": "tests"
 	},
