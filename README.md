@@ -1,10 +1,10 @@
-![NPM Version](https://img.shields.io/npm/v/@synpatico/genome?style=flat-square&color=%23e8b339)
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/overthemike/@synpatico/genome/test.yml?style=flat-square&color=%23e8b339)
-![npm bundle size](https://img.shields.io/bundlephobia/minzip/@synpatico/genome?style=flat-square&color=%23e8b339)
-![NPM License](https://img.shields.io/npm/l/@synpatico/genome?style=flat-square&color=%23e8b339)
+![NPM Version](https://img.shields.io/npm/v/genome?style=flat-square&color=%23e8b339)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/overthemike/genome/test.yml?style=flat-square&color=%23e8b339)
+![npm bundle size](https://img.shields.io/bundlephobia/minzip/genome?style=flat-square&color=%23e8b339)
+![NPM License](https://img.shields.io/npm/l/genome?style=flat-square&color=%23e8b339)
 
 
-# @synpatico/genome
+# genome
 
 A lightweight, robust library for generating unique identifiers for JavaScript/TypeScript objects based on their structure rather than requiring explicit string keys.
 
@@ -20,12 +20,12 @@ This library provides a solution for scenarios where you need to:
 ## Installation
 
 ```bash
-pnpm add @synpatico/genome
+pnpm add genome
 ```
 
 ## Basic Usage
 ```typescript
-import { generateStructureId, getCompactId } from '@synpatico/genome';
+import { generateStructureId, getCompactId } from 'genome';
 
 // Example object
 const user = {
