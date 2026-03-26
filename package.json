@@ -1,7 +1,7 @@
 {
 	"private": false,
-	"name": "@synpatico/genome",
-	"version": "1.0.2",
+	"name": "genome",
+	"version": "1.0.0",
 	"description": "Deterministic structure ID generation for JavaScript objects using hierarchical hashing and collision-resistant algorithms",
 	"author": "Michael Sweeney <overthemike@gmail.com>",
 	"type": "module",
