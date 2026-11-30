@@ -41,6 +41,13 @@ export const STRUCTURE_HASH_COUNTER = new Map<string, number>()
 export let OBJECT_ID_CACHE = new WeakMap<object, string>()
 
 /**
+ * Same as OBJECT_ID_CACHE for IDs computed with `ignoreArrayLength: true`.
+ * Kept apart so one object hashed in both modes never gets the other mode's ID.
+ * @private
+ */
+let SHAPE_ID_CACHE = new WeakMap<object, string>()
+
+/**
  * WeakMap cache for object-to-signature mappings.
  * Stores the signature portion (excluding L0 level) for collision detection.
  */
@@ -105,6 +112,13 @@ export interface StructureIdConfig {
 	 * generateStructureId({ items: [{ id: 1 }, 'a'] }, { ignoreArrayLength: true })
 	 */
 	ignoreArrayLength?: boolean
+	/**
+	 * Whether to read and write the per-object ID caches (default: true).
+	 * Pass `false` to hash the object as it is right now, e.g. after mutating
+	 * an object that was hashed before: the caches are keyed by object identity
+	 * and would otherwise return the earlier ID.
+	 */
+	cache?: boolean
 }
 
 /**
@@ -167,13 +181,16 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 
 	const effectiveConfig = config ?? globalConfig
 	const ignoreArrayLength = effectiveConfig.ignoreArrayLength ?? false
+	const useCache = effectiveConfig.cache !== false
+	// One cache per array mode, so a cached ID always matches the options asked for.
+	const idCache = ignoreArrayLength ? SHAPE_ID_CACHE : OBJECT_ID_CACHE
 
 	if (typeof obj !== 'object' || obj === null) {
 		return `L0:${TYPE_BITS[typeof obj] || BigInt(0)}-L1:${TYPE_BITS[typeof obj] || BigInt(0)}`
 	}
 
-	if (!effectiveConfig?.newIdOnCollision && OBJECT_ID_CACHE.has(obj)) {
-		return OBJECT_ID_CACHE.get(obj) as string
+	if (useCache && !effectiveConfig?.newIdOnCollision && idCache.has(obj)) {
+		return idCache.get(obj) as string
 	}
 
 	const objectMap = new Map<object, string>()
@@ -328,7 +345,9 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 
 	const structureSignature = structureLevels.join('-')
 
-	if (typeof obj === 'object' && obj !== null) {
+	// The signature cache backs getStructureSignature/registerStructure, which
+	// use the default array mode; only that mode's signatures belong in it.
+	if (useCache && !ignoreArrayLength && typeof obj === 'object' && obj !== null) {
 		OBJECT_SIGNATURE_CACHE.set(obj, structureSignature)
 	}
 
@@ -346,11 +365,11 @@ export const generateStructureId = (obj: unknown, config?: StructureIdConfig): s
 
 	const finalId = idParts.join('-')
 
-	if (!effectiveConfig?.newIdOnCollision && typeof obj === 'object' && obj !== null) {
-		OBJECT_ID_CACHE.set(obj, finalId)
+	if (useCache && !effectiveConfig?.newIdOnCollision && typeof obj === 'object' && obj !== null) {
+		idCache.set(obj, finalId)
 	}
 
-	if (typeof obj === 'object' && obj !== null && STRUCTURE_INFO_CACHE.has(obj)) {
+	if (useCache && typeof obj === 'object' && obj !== null && STRUCTURE_INFO_CACHE.has(obj)) {
 		STRUCTURE_INFO_CACHE.delete(obj)
 	}
 
@@ -499,9 +518,14 @@ export function getStructureInfo(
 	collisionCount: number
 } {
 	const effectiveConfig = config ?? globalConfig
+	const ignoreArrayLength = effectiveConfig.ignoreArrayLength ?? false
+	const cache = effectiveConfig.cache !== false
+	const plain: StructureIdConfig = { newIdOnCollision: false, ignoreArrayLength, cache }
+	// The info and signature caches hold default-array-mode results only.
+	const cacheable = cache && !ignoreArrayLength
 
 	if (typeof obj !== 'object' || obj === null) {
-		const id = generateStructureId(obj, { newIdOnCollision: false })
+		const id = generateStructureId(obj, plain)
 		return {
 			id,
 			levels: calculateIdLevels(id),
@@ -509,7 +533,7 @@ export function getStructureInfo(
 		}
 	}
 
-	if (STRUCTURE_INFO_CACHE.has(obj)) {
+	if (cacheable && STRUCTURE_INFO_CACHE.has(obj)) {
 		return STRUCTURE_INFO_CACHE.get(obj) as {
 			id: string
 			levels: number
@@ -517,9 +541,10 @@ export function getStructureInfo(
 		}
 	}
 
-	const structureSignature = OBJECT_SIGNATURE_CACHE.has(obj)
-		? (OBJECT_SIGNATURE_CACHE.get(obj) as string)
-		: generateStructureId(obj, { newIdOnCollision: false }).split('-').slice(1).join('-')
+	const structureSignature =
+		cacheable && OBJECT_SIGNATURE_CACHE.has(obj)
+			? (OBJECT_SIGNATURE_CACHE.get(obj) as string)
+			: generateStructureId(obj, plain).split('-').slice(1).join('-')
 
 	const collisionCount = STRUCTURE_HASH_COUNTER.get(structureSignature) || 0
 
@@ -529,9 +554,7 @@ export function getStructureInfo(
 		const l0Part = `L0:${l0Hash}`
 		id = [l0Part, structureSignature].join('-')
 	} else {
-		id = OBJECT_ID_CACHE.has(obj)
-			? (OBJECT_ID_CACHE.get(obj) as string)
-			: generateStructureId(obj, { newIdOnCollision: false })
+		id = generateStructureId(obj, plain)
 	}
 
 	const levels = calculateIdLevels(id)
@@ -542,7 +565,7 @@ export function getStructureInfo(
 		collisionCount,
 	}
 
-	STRUCTURE_INFO_CACHE.set(obj, result)
+	if (cacheable) STRUCTURE_INFO_CACHE.set(obj, result)
 
 	return result
 }
@@ -561,6 +584,7 @@ export function resetState(): void {
 	STRUCTURE_HASH_COUNTER.clear()
 
 	OBJECT_ID_CACHE = new WeakMap<object, string>()
+	SHAPE_ID_CACHE = new WeakMap<object, string>()
 	OBJECT_SIGNATURE_CACHE = new WeakMap<object, string>()
 	STRUCTURE_INFO_CACHE = new WeakMap<
 		object,
