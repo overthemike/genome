@@ -14,8 +14,10 @@ function buildSamples(maxLen: number) {
 }
 
 describe('GLOBAL_KEY_MAP growth: default vs index-hash for arrays', () => {
-	// Allow overriding via env for heavier local runs
-	const MAXLEN = Number(process.env.GENOME_MAXLEN || 5000)
+	// The work grows with MAXLEN² (MAXLEN arrays of up to MAXLEN items). 1000 is
+	// plenty for the assertions below (they need > 800 entries) and keeps this
+	// file to a few seconds; set GENOME_MAXLEN for heavier local runs.
+	const MAXLEN = Number(process.env.GENOME_MAXLEN || 1000)
 
 	beforeEach(() => {
 		resetState()
@@ -60,7 +62,8 @@ describe('GLOBAL_KEY_MAP growth: default vs index-hash for arrays', () => {
 		expect(sizeLex - sizeIdx).toBeGreaterThanOrEqual(800)
 	}, 60000)
 
-	it('memory usage (log-only) default vs index-hash', () => {
+	// Log-only measurement, not a test: run it with GENOME_MAXLEN set.
+	it.skipIf(!process.env.GENOME_MAXLEN)('memory usage (log-only) default vs index-hash', () => {
 		// Try to GC before measurements when Node is started with --expose-gc
 		// @ts-ignore
 		if (typeof globalThis.gc === 'function') globalThis.gc()
