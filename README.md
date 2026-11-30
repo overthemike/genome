@@ -275,6 +275,40 @@ function assignUniqueIds<T>(objects: T[]): Map<T, string> {
 - Safe: Handles circular references without issues
 - Deterministic: Property order doesn't affect the generated ID
 
+## Protocol helpers: `genome/protocol`
+
+Helpers for removing fields from a JSON value in a way the receiver can verify. A sender (a
+proxy, an API) filters a value and labels it with an ID naming exactly what it took out. The
+receiver puts typed placeholders back and checks that the result has the original structure.
+If it doesn't, it falls back to asking for the full value.
+
+```typescript
+import { filter, verify } from 'genome/protocol'
+
+// Sender
+const { value, id, skipped } = filter(order, ['items[*].internalCode', 'customer.notes'])
+// id: "L0:…-L3:11~customer.notes:z,items[*].internalCode:s"  (plain ASCII, header-safe)
+// skipped: paths that couldn't be removed safely, with the reason
+
+// Receiver
+const result = verify(value, id)
+if (result.ok) use(result.value) // placeholders ('' / 0 / false / null / {} / []) restored
+else refetchUnfiltered()
+```
+
+| Export | What it does |
+|---|---|
+| `filter(value, paths)` | Removes the paths that are safe to remove (leaves, one type, present everywhere the path reaches). Returns `{ value, id, removed, skipped }`. Never modifies the input. |
+| `verify(value, id)` | Restores placeholders where keys are missing (real values always win) and checks the structure. Returns `{ ok: true, value, removed }` or `{ ok: false, reason }`. |
+| `fill(value, removed)` | Just the placeholder step. |
+| `typedPaths(value)` | Every leaf path with its type, sorted. |
+| `structureId(value)` | Structure ID with the protocol's options: array length ignored, no caching. |
+| `formatId` / `parseId` | Build and read IDs. `parseId` rejects anything malformed or non-canonical. |
+
+Paths use the proxy-analytics syntax: `price`, `items[*].price`, `byId.{*}.name`, `["a.b"]`.
+The full rules are in [docs/protocol.md](docs/protocol.md). The shared test vectors ship
+with the package as `genome/spec/vectors.json`.
+
 ## How It Works
 
 The library uses a bit-wise approach to generate structure IDs:
