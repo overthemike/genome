@@ -1,6 +1,6 @@
 {
 	"name": "genome",
-	"version": "2.0.0",
+	"version": "2.1.0",
 	"description": "Deterministic structure ID generation for JavaScript objects using hierarchical hashing and collision-resistant algorithms",
 	"keywords": [
 		"structure",
