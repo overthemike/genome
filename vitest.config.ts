@@ -1,10 +1,9 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
 	test: {
-		name: "@synpatico/genome",
-		environment: "node",
+		name: 'genome',
+		environment: 'node',
 		globals: true,
 	},
-});
-
+})

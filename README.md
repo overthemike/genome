@@ -1,5 +1,5 @@
 ![NPM Version](https://img.shields.io/npm/v/genome?style=flat-square&color=%23e8b339)
-![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/overthemike/genome/test.yml?style=flat-square&color=%23e8b339)
+![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/overthemike/genome/ci.yml?style=flat-square&color=%23e8b339)
 ![npm bundle size](https://img.shields.io/bundlephobia/minzip/genome?style=flat-square&color=%23e8b339)
 ![NPM License](https://img.shields.io/npm/l/genome?style=flat-square&color=%23e8b339)
 
@@ -22,6 +22,22 @@ This library provides a solution for scenarios where you need to:
 ```bash
 pnpm add genome
 ```
+
+Requires Node.js 20 or later (or any modern browser). Ships ESM and CommonJS builds with types for both.
+
+### Upgrading from 1.x
+
+Versions 1.0.3 to 1.0.13 were an experimental WebAssembly build with a different API. 2.0 is the TypeScript library again, with no `init()` step and no WebAssembly:
+
+| 1.x (WebAssembly) | 2.x |
+|---|---|
+| `await init()` | not needed |
+| `hash(JSON.stringify(value))` | `generateStructureId(value)` |
+| `setConfig(newIdOnCollision, ignoreArrayLength, …)` | `setStructureIdConfig({ newIdOnCollision, ignoreArrayLength })` |
+| `reset()` | `resetState()` |
+| `compare`, `compareValues`, `ignoreValueTypes` | not available in 2.0 |
+
+IDs produced by the 1.x build may differ from 2.x IDs, so don't compare IDs persisted by 1.x with new ones.
 
 ## Basic Usage
 ```typescript

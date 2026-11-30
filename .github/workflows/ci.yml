@@ -1,76 +1,54 @@
 name: CI
 
 on:
-  push:
-    branches: [main, develop]
   pull_request:
-    branches: [main, develop]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  check:
+    name: Lint, typecheck, build, package checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      # publint + are-the-types-wrong on the packed tarball: catches a broken
+      # exports map, missing files or types before anyone installs it.
+      - run: pnpm check:package
+
   test:
-    name: Test
+    name: Tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [18.x, 20.x]
-    
+        node: ["20", "22", "24"]
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
         with:
-          version: 9
-      
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'pnpm'
-      
-      - name: Debug directory and files
-        run: |
-          pwd
-          ls -la
-          ls -la pnpm-lock.yaml || echo "pnpm-lock.yaml not found"
-      
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      
-      - name: Run linter
-        run: pnpm lint
-      
-      - name: Run type checking
-        run: pnpm typecheck
-      
-      - name: Run tests
-        run: pnpm test
-      
-      - name: Build packages
-        run: pnpm build
+          node-version: ${{ matrix.node }}
+      - run: pnpm test
 
-  lint-and-format:
-    name: Lint and Format
+  changeset:
+    name: Changeset present
+    # A PR that changes the library without a changeset would be merged and
+    # never released. The version PR itself is exempt.
+    if: github.event_name == 'pull_request' && !startsWith(github.head_ref, 'changeset-release/')
     runs-on: ubuntu-latest
-    
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-      
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+      - uses: actions/checkout@v7
         with:
-          version: 9
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20.x
-          cache: 'pnpm'
-      
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      
-      - name: Run linter
-        run: pnpm lint
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: pnpm changeset status --since=origin/${{ github.base_ref }}

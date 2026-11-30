@@ -1,47 +1,93 @@
 name: Release
 
+# On every push to main:
+#   - pending changesets  → open or update the "Version Packages" PR
+#   - a version on main that isn't on npm yet (you merged that PR)
+#                         → build, test, pack, then publish once you approve
+#   - otherwise           → nothing
 on:
   push:
     branches: [main]
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release
+  select-mode:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.mode.outputs.publish-plan-artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: mode
+        uses: changesets/action/select-mode@v2
+
+  version:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
-      id-token: write
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-      
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: changesets/action/version@v2
         with:
-          version: 9
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+          commit-message: "Release: version packages"
+          pr-title: "Release: version packages"
+
+  pack:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
         with:
-          node-version: 20.x
-          cache: 'pnpm'
-          registry-url: 'https://registry.npmjs.org'
-      
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      
-      - name: Build packages
-        run: pnpm build
-      
-      - name: Create Release Pull Request or Publish
-        id: changesets
-        uses: changesets/action@v1
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # The same gates as CI, re-run on the exact commit being released.
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm check:package
+      - id: pack
+        uses: changesets/action/pack@v2
         with:
-          publish: pnpm release
-          title: 'chore: release package'
-          commit: 'chore: release package'
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    # Waits for your approval in GitHub (Settings → Environments → npm →
+    # Required reviewers) before anything reaches npm.
+    environment: npm
+    permissions:
+      contents: write # git tags + GitHub release
+      id-token: write # npm trusted publishing; nothing else gets this
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Trusted publishing needs npm >= 11.5.1.
+      - run: npm install -g npm@11
+      - uses: changesets/action/publish@v2
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}

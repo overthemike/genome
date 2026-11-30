@@ -1,12 +1,12 @@
-import { defineConfig } from "tsup";
+import { defineConfig } from 'tsup'
 
-export default defineConfig({
-	entry: ["src/index.ts"],
-	format: ["cjs", "esm"],
-	// We disable dts generation in tsup because we are now using `tsc`
-	// to handle it more reliably via the `build:types` script.
-	dts: false,
-	splitting: false,
+export default defineConfig((options) => ({
+	entry: { index: 'src/index.ts' },
+	format: ['esm', 'cjs'],
+	// Emits index.d.ts and index.d.cts, so CommonJS consumers get CommonJS types.
+	dts: true,
 	sourcemap: true,
-	clean: false, // The parent 'clean' script handles this
-});
+	clean: !options.watch,
+	target: 'es2020',
+	treeshake: true,
+}))

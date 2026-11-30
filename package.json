@@ -1,74 +1,7 @@
 {
-	"private": false,
 	"name": "genome",
-	"version": "1.0.1",
+	"version": "1.0.13",
 	"description": "Deterministic structure ID generation for JavaScript objects using hierarchical hashing and collision-resistant algorithms",
-	"author": "Michael Sweeney <overthemike@gmail.com>",
-	"type": "module",
-	"source": "./src/index.ts",
-	"main": "./dist/index.js",
-	"types": "./dist/index.d.ts",
-	"exports": {
-		"./package.json": "./package.json",
-		".": {
-			"require": {
-				"types": "./dist/index.d.ts",
-				"default": "./dist/index.cjs"
-			},
-			"import": {
-				"types": "./dist/index.d.ts",
-				"default": "./dist/index.js"
-			}
-		}
-	},
-	"scripts": {
-		"build": "pnpm run clean && pnpm run build:types && pnpm run build:js",
-		"build:types": "tsc --emitDeclarationOnly --declarationMap",
-		"build:js": "tsup",
-		"changeset": "changeset",
-		"version": "changeset version",
-		"release": "changeset publish",
-		"clean": "rm -rf dist",
-		"lint": "biome lint",
-		"lint:fix": "biome lint --fix",
-		"test": "vitest run",
-		"typecheck": "tsc --noEmit",
-		"prepublishOnly": "pnpm run build",
-		"bench": "vitest bench",
-		"coverage": "vitest run --coverage",
-		"test:ui": "vitest --ui"
-	},
-	"files": [
-		"dist",
-		"README.md"
-	],
-	"publishConfig": {
-		"access": "public"
-	},
-	"repository": {
-		"type": "git",
-		"url": "https://github.com/overthemike/genome.git"
-	},
-	"bugs": {
-		"url": "https://github.com/overthemike/gnome/issues"
-	},
-	"homepage": "https://github.com/overthemike/genome",
-	"directories": {
-		"test": "tests"
-	},
-	"license": "MIT",
-	"devDependencies": {
-		"@biomejs/biome": "^2.1.4",
-		"@testing-library/jest-dom": "^6.6.3",
-		"@types/benchmark": "^2.1.5",
-		"@types/node": "^22.13.14",
-		"@vitest/coverage-v8": "^3.0.9",
-		"@vitest/ui": "^3.0.9",
-		"tsup": "^8.4.0",
-		"typescript": "^5.8.2",
-		"vite": "^6.2.3",
-		"vitest": "^3.0.9"
-	},
 	"keywords": [
 		"structure",
 		"shape",
@@ -90,7 +23,70 @@
 		"json",
 		"deterministic",
 		"unique",
-		"synpatico",
 		"type"
-	]
+	],
+	"homepage": "https://github.com/overthemike/genome#readme",
+	"bugs": "https://github.com/overthemike/genome/issues",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/overthemike/genome.git"
+	},
+	"license": "MIT",
+	"author": "Michael Sweeney <overthemike@gmail.com>",
+	"type": "module",
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		"./package.json": "./package.json",
+		".": {
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		}
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"sideEffects": false,
+	"engines": {
+		"node": ">=20"
+	},
+	"scripts": {
+		"build": "tsup",
+		"dev": "tsup --watch",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"coverage": "vitest run --coverage",
+		"bench": "vitest bench",
+		"lint": "biome lint",
+		"lint:fix": "biome lint --write",
+		"format": "biome format --write",
+		"typecheck": "tsc --noEmit",
+		"check:package": "publint --strict && attw --pack . --profile node16",
+		"changeset": "changeset",
+		"prepublishOnly": "pnpm build && pnpm test && pnpm check:package"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"devDependencies": {
+		"@arethetypeswrong/cli": "^0.18.5",
+		"@biomejs/biome": "^2.2.0",
+		"@changesets/cli": "^3.1.0",
+		"@types/node": "^22.17.2",
+		"@vitest/coverage-v8": "^3.2.4",
+		"@vitest/ui": "^3.2.4",
+		"publint": "^0.3.25",
+		"tsup": "^9.0.0",
+		"typescript": "^5.9.2",
+		"vitest": "^3.2.4"
+	}
 }
