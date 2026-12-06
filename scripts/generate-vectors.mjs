@@ -2,7 +2,7 @@
 // Only rerun on purpose: the vectors are the contract other implementations
 // (genome-rs, the proxy-analytics SDK) are tested against.
 import { writeFileSync } from 'node:fs'
-import { filter, structureId, verify } from '../dist/protocol.js'
+import { filter, parseId, verify } from '../dist/protocol.js'
 
 const cases = [
 	{ name: 'one leaf', input: { id: 1, name: 'a', secret: 'x' }, paths: ['secret'] },
@@ -71,6 +71,31 @@ const cases = [
 		paths: ['drop'],
 	},
 	{
+		name: 'null in some elements, a value first',
+		input: {
+			items: [
+				{ id: 1, restock: '2026-12-10' },
+				{ id: 2, restock: null },
+			],
+		},
+		paths: ['items[*].restock'],
+	},
+	{
+		name: 'null in some elements, null first',
+		input: {
+			items: [
+				{ id: 1, restock: null },
+				{ id: 2, restock: '2026-12-10' },
+			],
+		},
+		paths: ['items[*].restock'],
+	},
+	{
+		name: 'null and two other types stay',
+		input: { items: [{ v: 1 }, { v: 'one' }, { v: null }] },
+		paths: ['items[*].v'],
+	},
+	{
 		name: 'array length does not matter (1 item)',
 		input: { items: [{ a: 1, b: 'x' }] },
 		paths: ['items[*].b'],
@@ -97,7 +122,7 @@ const vectors = cases.map(({ name, input, paths }) => {
 		input,
 		paths,
 		expected: {
-			base: structureId(input),
+			base: parseId(r.id).base,
 			id: r.id,
 			filtered: r.value,
 			removed: r.removed,

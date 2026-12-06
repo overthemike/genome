@@ -29,7 +29,8 @@ describe('spec/vectors.json', () => {
 	for (const v of vectors) {
 		it(v.name, () => {
 			const r = filter(v.input, v.paths)
-			expect(structureId(v.input)).toBe(v.expected.base)
+			// The rebuilt value's structure: the input's, unless a null-or-something field was removed.
+			expect(structureId(v.expected.restored)).toBe(v.expected.base)
 			expect(r.id).toBe(v.expected.id)
 			expect(r.value).toEqual(v.expected.filtered)
 			expect(r.removed).toEqual(v.expected.removed)

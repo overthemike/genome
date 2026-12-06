@@ -298,7 +298,7 @@ else refetchUnfiltered()
 
 | Export | What it does |
 |---|---|
-| `filter(value, paths)` | Removes the paths that are safe to remove (leaves, one type, present everywhere the path reaches). Returns `{ value, id, removed, skipped }`. Never modifies the input. |
+| `filter(value, paths)` | Removes the paths that are safe to remove (leaves of one type, or null plus one type, present everywhere the path reaches). Returns `{ value, id, removed, skipped }`. Never modifies the input. |
 | `verify(value, id)` | Restores placeholders where keys are missing (real values always win) and checks the structure. Returns `{ ok: true, value, removed }` or `{ ok: false, reason }`. |
 | `fill(value, removed)` | Just the placeholder step. |
 | `typedPaths(value)` | Every leaf path with its type, sorted. |

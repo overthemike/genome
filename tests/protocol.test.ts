@@ -215,11 +215,82 @@ describe('verify', () => {
 		expect(verify(r.value, r.id).ok).toBe(true)
 	})
 
+	it('removes a field that is null in some elements and a value in others, as null', () => {
+		const valueFirst = {
+			items: [
+				{ id: 1, restock: '2026-12-10' },
+				{ id: 2, restock: null },
+			],
+		}
+		const nullFirst = {
+			items: [
+				{ id: 1, restock: null },
+				{ id: 2, restock: '2026-12-10' },
+			],
+		}
+		const a = filter(valueFirst, ['items[*].restock'])
+		const b = filter(nullFirst, ['items[*].restock'])
+		expect(a.removed).toEqual([{ path: 'items[*].restock', type: 'null' }])
+		expect(a.skipped).toEqual([])
+		expect(a.value).toEqual({ items: [{ id: 1 }, { id: 2 }] })
+		// Whichever comes first, the receiver rebuilds the same thing and it verifies.
+		expect(a.id).toBe(b.id)
+		for (const r of [a, b]) {
+			const v = verify(r.value, r.id)
+			expect(v.ok && v.value).toEqual({
+				items: [
+					{ id: 1, restock: null },
+					{ id: 2, restock: null },
+				],
+			})
+		}
+	})
+
+	it('hashes what the receiver rebuilds, only when nulls replace values', () => {
+		const input = {
+			items: [
+				{ restock: '2026-12-10', sku: 'a' },
+				{ restock: null, sku: 'b' },
+			],
+		}
+		const r = filter(input, ['items[*].restock', 'items[*].sku'])
+		const v = verify(r.value, r.id)
+		expect(v.ok).toBe(true)
+		expect(parseId(r.id)?.base).toBe(structureId(v.ok ? v.value : undefined))
+		expect(parseId(r.id)?.base).not.toBe(structureId(input))
+		// One type everywhere: the input's own structure, as always.
+		const plain = filter(input, ['items[*].sku'])
+		expect(parseId(plain.id)?.base).toBe(structureId(input))
+	})
+
+	it('still skips a field with null and two other types', () => {
+		const r = filter({ items: [{ v: 1 }, { v: 'one' }, { v: null }] }, ['items[*].v'])
+		expect(r.removed).toEqual([])
+		expect(r.skipped).toEqual([{ path: 'items[*].v', reason: 'mixed-types' }])
+	})
+
+	it('fills nulls into empty objects and arrays too', () => {
+		const r = filter({ items: [{ meta: {} }, { meta: null }] }, ['items[*].meta'])
+		expect(r.removed).toEqual([{ path: 'items[*].meta', type: 'null' }])
+		expect(verify(r.value, r.id).ok).toBe(true)
+	})
+
 	it('fill never modifies its input', () => {
 		const filtered = deepFreeze({ vendor: { name: 'Acme' } })
 		expect(() => fill(filtered, [{ path: 'vendor.code', type: 'string' }])).not.toThrow()
 	})
 })
+
+/** Whether a removal put nulls where the input had other values (a null-or-something field). */
+const replacesValues = (
+	value: unknown,
+	removed: readonly { path: string; type: string }[],
+): boolean => {
+	const found = typedPaths(value)
+	return removed.some(
+		({ path, type }) => type === 'null' && found.some((p) => p.path === path && p.type !== 'null'),
+	)
+}
 
 describe('properties (random JSON)', () => {
 	const json = fc.letrec((tie) => ({
@@ -256,13 +327,14 @@ describe('properties (random JSON)', () => {
 		)
 	})
 
-	it('an unfiltered value always verifies against its own filtered ID', () => {
+	it('an unfiltered value verifies against its own filtered ID, unless nulls replaced values', () => {
 		fc.assert(
 			fc.property(json, (value) => {
 				const r = filter(
 					value,
 					typedPaths(value).map((p) => p.path),
 				)
+				if (replacesValues(value, r.removed)) return
 				const v = verify(value, r.id)
 				expect(v.ok && v.value).toBe(value)
 			}),
@@ -270,14 +342,42 @@ describe('properties (random JSON)', () => {
 		)
 	})
 
-	it('IDs always round-trip through parseId', () => {
+	it('IDs always round-trip through parseId, carrying the rebuilt structure', () => {
 		fc.assert(
 			fc.property(json, (value) => {
 				const r = filter(
 					value,
 					typedPaths(value).map((p) => p.path),
 				)
-				expect(parseId(r.id)).toEqual({ base: structureId(value), removed: r.removed })
+				const base = structureId(fill(r.value, r.removed))
+				expect(parseId(r.id)).toEqual({ base, removed: r.removed })
+				if (!replacesValues(value, r.removed)) expect(base).toBe(structureId(value))
+			}),
+			{ numRuns: 300 },
+		)
+	})
+
+	// Lists of records whose field is sometimes null: the case random JSON rarely makes.
+	const nullableList = fc
+		.array(
+			fc.record({
+				id: fc.integer(),
+				v: fc.oneof(fc.constant(null), fc.string()),
+				w: fc.oneof(fc.constant(null), fc.integer()),
+			}),
+			{ minLength: 1, maxLength: 6 },
+		)
+		.map((items) => ({ items }))
+
+	it('null-or-something fields always verify, in any order', () => {
+		fc.assert(
+			fc.property(nullableList, (value) => {
+				const r = filter(value, ['items[*].v', 'items[*].w'])
+				expect(r.skipped).toEqual([])
+				const v = verify(r.value, r.id)
+				expect(v.ok).toBe(true)
+				const reversed = filter({ items: [...value.items].reverse() }, ['items[*].v', 'items[*].w'])
+				expect(reversed.id).toBe(r.id)
 			}),
 			{ numRuns: 300 },
 		)

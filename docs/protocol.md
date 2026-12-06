@@ -62,7 +62,8 @@ entries = entry *( "," entry )
 entry   = encoded-path ":" code
 ```
 
-- `base` is the structure ID of the **unfiltered** value.
+- `base` is the structure ID of the value the receiver will rebuild: the **unfiltered**
+  value's, except when a null-or-something field was removed (see the sender's rules).
 - Entries are sorted (plain string order of the encoded entries) and unique. With nothing
   removed, the ID is just `base`.
 - In `encoded-path`, these are percent-encoded as UTF-8 bytes with upper-case hex: `%`, `,`,
@@ -83,25 +84,35 @@ For each requested path, in sorted order and without duplicates, in **this** val
 | `not-everywhere` | some branch doesn't reach the key: a missing key, an element without it, a non-object where an object was expected |
 | `absent` | the path can't occur in this value at all, e.g. the array is empty |
 | `not-a-leaf` | the key holds an object or array with contents |
-| `mixed-types` | the key holds different leaf types in different places |
+| `mixed-types` | the key holds different leaf types in different places, other than null and one other type |
+| removed as null | the key holds null in some places and one other leaf type in the rest |
 | removed | otherwise: the key is removed everywhere the path reaches |
 
 Rules:
 - A path is removed only if putting a placeholder of one type back everywhere it can occur
-  restores the original structure exactly. That's what the skip reasons protect.
+  gives a value the field can hold everywhere. That's what the skip reasons protect. A field
+  of one type gets its own type back, which restores the original structure exactly.
+- A field that is null in some places and one other type in the rest is removed with type
+  `null` (`z`): the receiver puts null back everywhere, a value the field already holds. The
+  rebuilt value's structure then differs from the input's wherever a value became null, so
+  `base` is computed from the rebuilt value: fill the filtered value (as the receiver will)
+  and hash that. For every other removal the two are the same, so `base` is the input's
+  structure ID.
 - Containers left empty by a removal stay in place, as `{}`. They're never pruned.
 - The input is never modified. Only containers on the way to a change are copied.
 - A key named `__proto__` is an ordinary field: writes use `defineProperty`, never assignment.
 
-The result is the filtered value, its ID (`base` of the **input**, plus the removed entries),
-the removed paths and the skipped paths with reasons.
+The result is the filtered value, its ID (`base` plus the removed entries), the removed paths
+and the skipped paths with reasons.
 
 ## Receiver: `verify(value, id)`
 
 1. Parse the ID. If it's malformed, fail with `malformed-id`.
 2. Fill: at each removed path, wherever the key is **absent**, put the placeholder for its
    type. A value that is present always wins, so an unfiltered value passes through
-   unchanged. An entry with nowhere to go (its parent doesn't exist) adds nothing.
+   unchanged (and fails step 3 if a null-or-something field was removed, since its values
+   aren't the nulls `base` describes). An entry with nowhere to go (its parent doesn't exist)
+   adds nothing.
 3. Hash the filled value. If it isn't `base`, fail with `structure-mismatch`.
 4. Otherwise, succeed with the filled value.
 
@@ -116,8 +127,8 @@ the removed paths and the skipped paths with reasons.
   paths.
 - With `ignoreArrayLength`, genome takes element value types from the first element of each
   shape, so `[{ "v": 1 }, { "v": null }]` and `[{ "v": null }, { "v": 1 }]` get different
-  IDs. Filtering never removes a mixed-type path (`mixed-types`), so this doesn't affect the
-  protocol.
+  IDs. Filtering never removes a mixed-type path (`mixed-types`), and a null-or-something
+  path is hashed as rebuilt (all null), so this doesn't affect the protocol.
 
 ## Test vectors
 
