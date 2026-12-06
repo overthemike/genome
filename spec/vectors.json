@@ -589,6 +589,164 @@
 			}
 		},
 		{
+			"name": "null in some elements, a value first",
+			"input": {
+				"items": [
+					{
+						"id": 1,
+						"restock": "2026-12-10"
+					},
+					{
+						"id": 2,
+						"restock": null
+					}
+				]
+			},
+			"paths": [
+				"items[*].restock"
+			],
+			"expected": {
+				"base": "L0:5251023783-L1:5432866005-L2:11025125599-L3:25",
+				"id": "L0:5251023783-L1:5432866005-L2:11025125599-L3:25~items[*].restock:z",
+				"filtered": {
+					"items": [
+						{
+							"id": 1
+						},
+						{
+							"id": 2
+						}
+					]
+				},
+				"removed": [
+					{
+						"path": "items[*].restock",
+						"type": "null"
+					}
+				],
+				"skipped": [],
+				"restored": {
+					"items": [
+						{
+							"id": 1,
+							"restock": null
+						},
+						{
+							"id": 2,
+							"restock": null
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "null in some elements, null first",
+			"input": {
+				"items": [
+					{
+						"id": 1,
+						"restock": null
+					},
+					{
+						"id": 2,
+						"restock": "2026-12-10"
+					}
+				]
+			},
+			"paths": [
+				"items[*].restock"
+			],
+			"expected": {
+				"base": "L0:5251023783-L1:5432866005-L2:11025125599-L3:25",
+				"id": "L0:5251023783-L1:5432866005-L2:11025125599-L3:25~items[*].restock:z",
+				"filtered": {
+					"items": [
+						{
+							"id": 1
+						},
+						{
+							"id": 2
+						}
+					]
+				},
+				"removed": [
+					{
+						"path": "items[*].restock",
+						"type": "null"
+					}
+				],
+				"skipped": [],
+				"restored": {
+					"items": [
+						{
+							"id": 1,
+							"restock": null
+						},
+						{
+							"id": 2,
+							"restock": null
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "null and two other types stay",
+			"input": {
+				"items": [
+					{
+						"v": 1
+					},
+					{
+						"v": "one"
+					},
+					{
+						"v": null
+					}
+				]
+			},
+			"paths": [
+				"items[*].v"
+			],
+			"expected": {
+				"base": "L0:5251023783-L1:2011891516-L2:2423263136-L3:9",
+				"id": "L0:5251023783-L1:2011891516-L2:2423263136-L3:9",
+				"filtered": {
+					"items": [
+						{
+							"v": 1
+						},
+						{
+							"v": "one"
+						},
+						{
+							"v": null
+						}
+					]
+				},
+				"removed": [],
+				"skipped": [
+					{
+						"path": "items[*].v",
+						"reason": "mixed-types"
+					}
+				],
+				"restored": {
+					"items": [
+						{
+							"v": 1
+						},
+						{
+							"v": "one"
+						},
+						{
+							"v": null
+						}
+					]
+				}
+			}
+		},
+		{
 			"name": "array length does not matter (1 item)",
 			"input": {
 				"items": [

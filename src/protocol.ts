@@ -45,13 +45,20 @@ export type SkipReason =
 	| 'not-everywhere'
 	/** Holds an object or array with contents: only leaves can be removed. */
 	| 'not-a-leaf'
-	/** Different types in different elements: one placeholder type can't restore them all. */
+	/**
+	 * Different types in different elements (other than null and one type: see
+	 * `filter`): one placeholder type can't restore them all.
+	 */
 	| 'mixed-types'
 
 export interface FilterResult {
 	/** The value with the removable fields taken out. The input is never modified. */
 	readonly value: unknown
-	/** Structure ID of the unfiltered value plus the removed paths: send this with the value. */
+	/**
+	 * Structure ID of the value the receiver will rebuild, plus the removed
+	 * paths: send this with the value. The structure ID is the unfiltered
+	 * value's, except where a field that is null in some places was removed.
+	 */
 	readonly id: string
 	/** What was removed, in canonical order. */
 	readonly removed: readonly TypedPath[]
@@ -473,11 +480,17 @@ export function parseId(id: string): { base: string; removed: TypedPath[] } | un
  * returns the filtered value with the ID to send alongside it.
  *
  * A path is removed only if, in this value, it holds a leaf (a primitive, null,
- * `{}` or `[]`) of one type everywhere it can occur. Otherwise it stays, and
- * `skipped` says why. The input is never modified.
+ * `{}` or `[]`) of one type everywhere it can occur, or null in some places and
+ * one other type in the rest. Otherwise it stays, and `skipped` says why. The
+ * input is never modified.
+ *
+ * A null-or-something field is removed as null: the receiver puts null back
+ * everywhere, a value the field already holds. The ID then carries the
+ * structure of that rebuilt value, not the input's, so the receiver's check
+ * compares like with like.
  */
 export function filter(value: unknown, paths: readonly string[]): FilterResult {
-	const base = structureId(value)
+	let lossy = false
 	const removable: { segments: Segment[]; type: LeafType; path: string }[] = []
 	const skipped: { path: string; reason: SkipReason }[] = []
 
@@ -502,17 +515,23 @@ export function filter(value: unknown, paths: readonly string[]): FilterResult {
 			skipped.push({ path, reason: 'not-a-leaf' })
 			continue
 		}
-		if (types.size > 1) {
+		const nullable = types.size === 2 && types.has('null')
+		if (types.size > 1 && !nullable) {
 			skipped.push({ path, reason: 'mixed-types' })
 			continue
 		}
-		removable.push({ segments, type: [...types][0] as LeafType, path })
+		removable.push({ segments, type: nullable ? 'null' : ([...types][0] as LeafType), path })
+		if (nullable) lossy = true
 	}
 
 	const removed = removable.map(({ path, type }) => ({ path, type }))
+	const filtered = removable.length === 0 ? value : rewrite(value, buildTree(removable), 'remove')
 	return {
-		value: removable.length === 0 ? value : rewrite(value, buildTree(removable), 'remove'),
-		id: formatId(base, removed),
+		value: filtered,
+		// Placeholders of the field's own type rebuild the input's structure, so
+		// its ID serves. Nulls put back where a value was don't: hash what the
+		// receiver will rebuild instead.
+		id: formatId(lossy ? structureId(fill(filtered, removed)) : structureId(value), removed),
 		removed: [...removed].sort(compareTypedPaths),
 		skipped,
 	}
