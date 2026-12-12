@@ -57,8 +57,8 @@ describe("Collision Handling", () => {
 		expect(id1).not.toBe(id2)
 
 		// Verify that only the L0 part is different
-		const l0Value1 = id1.split("-")[0].split(":")[1]
-		const l0Value2 = id2.split("-")[0].split(":")[1]
+		const l0Value1 = id1.split("-")[0].split(":").at(-1)
+		const l0Value2 = id2.split("-")[0].split(":").at(-1)
 
 		// First occurrence should be 0, second should be 1
 		expect(l0Value1).toBe("0")
@@ -100,7 +100,7 @@ describe("Collision Handling", () => {
 		// Extract the L0 values
 		const l0Values = [id1, id2, id3, id4, id5].map((id) => {
 			const l0Part = id.split("-")[0]
-			const hash = l0Part.split(":")[1]
+			const hash = l0Part.split(":").at(-1)
 			return Number(hash)
 		})
 
@@ -135,8 +135,8 @@ describe("Collision Handling", () => {
 		expect(id1).not.toBe(id2)
 
 		// Extract the L0 values
-		const l0Value1 = id1.split("-")[0].split(":")[1]
-		const l0Value2 = id2.split("-")[0].split(":")[1]
+		const l0Value1 = id1.split("-")[0].split(":").at(-1)
+		const l0Value2 = id2.split("-")[0].split(":").at(-1)
 
 		// First occurrence should be 0, second should be 1
 		expect(l0Value1).toBe("0")
@@ -166,8 +166,8 @@ describe("Collision Handling", () => {
 		const idA2 = generateStructureId(objA2, config)
 
 		// Verify first sequence has L0 values 0 and 1
-		expect(idA1.split("-")[0].split(":")[1]).toBe("0")
-		expect(idA2.split("-")[0].split(":")[1]).toBe("1")
+		expect(idA1.split("-")[0].split(":").at(-1)).toBe("0")
+		expect(idA2.split("-")[0].split(":").at(-1)).toBe("1")
 
 		// Reset the state
 		resetState()
@@ -180,8 +180,8 @@ describe("Collision Handling", () => {
 		const idB2 = generateStructureId(objB2, config)
 
 		// After reset, counter should start from 0 again
-		expect(idB1.split("-")[0].split(":")[1]).toBe("0")
-		expect(idB2.split("-")[0].split(":")[1]).toBe("1")
+		expect(idB1.split("-")[0].split(":").at(-1)).toBe("0")
+		expect(idB2.split("-")[0].split(":").at(-1)).toBe("1")
 	})
 
 	describe("Global Configuration", () => {
@@ -209,8 +209,8 @@ describe("Collision Handling", () => {
 			expect(id1).not.toBe(id2)
 
 			// Verify L0 values
-			const l0Value1 = id1.split("-")[0].split(":")[1]
-			const l0Value2 = id2.split("-")[0].split(":")[1]
+			const l0Value1 = id1.split("-")[0].split(":").at(-1)
+			const l0Value2 = id2.split("-")[0].split(":").at(-1)
 			expect(l0Value1).toBe("0")
 			expect(l0Value2).toBe("1")
 		})

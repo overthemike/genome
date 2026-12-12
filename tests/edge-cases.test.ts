@@ -20,14 +20,14 @@ describe("Edge Cases", () => {
 		const emptyObj = generateStructureId({})
 
 		// Empty objects and arrays have the same ID since they don't have any data
-		expect(emptyObj).toBe("{}")
+		expect(emptyObj).toBe("g3:{}")
 	})
 
 	test("should handle empty arrays at root level", () => {
 		const emptyArr = generateStructureId([])
 
 		// Empty objects and arrays have the same ID since they don't have any data
-		expect(emptyArr).toBe("[]")
+		expect(emptyArr).toBe("g3:[]")
 	})
 
 	test("should handle object property order consistently", () => {

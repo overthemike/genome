@@ -1,0 +1,163 @@
+{
+	"description": "Golden structure IDs. genome promises these IDs for these values for as long as ID_VERSION stays the same. Another implementation (genome-rs) can test against this file.",
+	"version": 3,
+	"cases": [
+		{
+			"name": "a number",
+			"value": 1,
+			"id": "g3:L0:1-L1:1",
+			"compact": "g3c:8926f5dcee821374"
+		},
+		{
+			"name": "a string",
+			"value": "x",
+			"id": "g3:L0:2-L1:2",
+			"compact": "g3c:7cdc474f7d853be9"
+		},
+		{
+			"name": "null",
+			"value": null,
+			"id": "g3:L0:128-L1:128",
+			"compact": "g3c:51701a5a39454284"
+		},
+		{
+			"name": "empty object",
+			"value": {},
+			"id": "g3:{}",
+			"compact": "g3c:0eec0e2b64789b6f"
+		},
+		{
+			"name": "empty array",
+			"value": [],
+			"id": "g3:[]",
+			"compact": "g3c:3570cd80d53ec1c5"
+		},
+		{
+			"name": "flat object",
+			"value": {
+				"id": 1,
+				"name": "a",
+				"active": true,
+				"deletedAt": null
+			},
+			"id": "g3:L0:31527642070-L1:25",
+			"compact": "g3c:e8798d2863bba829"
+		},
+		{
+			"name": "key order doesn't matter",
+			"value": {
+				"name": "a",
+				"deletedAt": null,
+				"active": true,
+				"id": 1
+			},
+			"id": "g3:L0:31527642070-L1:25",
+			"compact": "g3c:e8798d2863bba829"
+		},
+		{
+			"name": "nested",
+			"value": {
+				"user": {
+					"id": 1,
+					"address": {
+						"city": "x",
+						"zip": "y"
+					}
+				}
+			},
+			"id": "g3:L0:3226492535-L1:9595515208-L2:7728125955-L3:12",
+			"compact": "g3c:80c4c337ff7161b3"
+		},
+		{
+			"name": "array of objects",
+			"value": {
+				"items": [
+					{
+						"id": 1,
+						"price": {
+							"amount": 1,
+							"currency": "USD"
+						}
+					},
+					{
+						"id": 2,
+						"price": {
+							"amount": 2,
+							"currency": "USD"
+						}
+					}
+				]
+			},
+			"id": "g3:L0:5251023783-L1:9534343391-L2:19402903930-L3:12590086050-L4:22",
+			"compact": "g3c:02b5cb416bf7c064"
+		},
+		{
+			"name": "array length ignored (2 items)",
+			"ignoreArrayLength": true,
+			"value": {
+				"items": [
+					{
+						"id": 1
+					},
+					{
+						"id": 2
+					}
+				]
+			},
+			"id": "g3:L0:5251023783-L1:4968672970-L2:5085979193-L3:9",
+			"compact": "g3c:44136c8e54b727fa"
+		},
+		{
+			"name": "array length ignored (5 items)",
+			"ignoreArrayLength": true,
+			"value": {
+				"items": [
+					{
+						"id": 1
+					},
+					{
+						"id": 2
+					},
+					{
+						"id": 3
+					},
+					{
+						"id": 4
+					},
+					{
+						"id": 5
+					}
+				]
+			},
+			"id": "g3:L0:5251023783-L1:4968672970-L2:5085979193-L3:9",
+			"compact": "g3c:44136c8e54b727fa"
+		},
+		{
+			"name": "mixed array",
+			"value": [
+				1,
+				"a",
+				{
+					"b": [
+						true,
+						null
+					]
+				}
+			],
+			"id": "g3:L0:13421114939-L1:3882373145-L2:9534343045-L3:28",
+			"compact": "g3c:12748c544ff3f6d5"
+		},
+		{
+			"name": "unicode keys",
+			"value": {
+				"naïve": 1,
+				"名前": "x",
+				"a.b": {
+					"c d": 2
+				}
+			},
+			"id": "g3:L0:18659888778-L1:1308956800-L2:5",
+			"compact": "g3c:ef98eaae417afa36"
+		}
+	]
+}

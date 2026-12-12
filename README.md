@@ -25,6 +25,21 @@ pnpm add genome
 
 Requires Node.js 20 or later (or any modern browser). Ships ESM and CommonJS builds with types for both.
 
+### Upgrading from 2.x
+
+3.0 changes what IDs look like, so IDs you stored with 2.x won't match new ones:
+
+| 2.x | 3.x |
+|---|---|
+| `L0:3713-L1:5761-L2:13827` | `g3:L0:3713-L1:5761-L2:13827` (the same hashes, with a version marker) |
+| `{}` and `[]` | `g3:{}` and `g3:[]` |
+| `getCompactId` → 8 hex characters (xxHash32) | `g3c:` + 16 hex characters (XXH64 of the full ID) |
+| `getCompactInfo` changed the cached result of `getStructureInfo` | returns its own copy |
+| `genome/protocol` | moved to [`@proxy-analytics/protocol`](https://github.com/overthemike/proxy-analytics-protocol) |
+
+To keep IDs stored by 2.x working, add `g3:` in front of them. Compact IDs have to be
+generated again. Exported state (`exportStructureState`) is unchanged and imports as it is.
+
 ### Upgrading from 1.x
 
 Versions 1.0.3 to 1.0.13 were an experimental WebAssembly build with a different API. 2.0 is the TypeScript library again, with no `init()` step and no WebAssembly:
@@ -53,24 +68,24 @@ const user = {
   }
 }
 
-// Generate a unique ID based on the object structure and it's properties' types
-const id = generateStructureId(user) // L0:3713-L1:5761-L2:13827
+// Generate a unique ID based on the object structure and its properties' types
+const id = generateStructureId(user) // g3:L0:18177904389-L1:8589301314-L2:10
 
-// Generate a unique ID and then hash that value
-const hashed = getCompactId(user) // cd76ea96
+// The same ID, hashed to a fixed length
+const compact = getCompactId(user) // g3c:78504b7cb092c733
 
 // Get info on what a structure would be without generating
 const {
-  id,         // L0:541598767187353870402585606-L1:1547425049106725343623905933-L2:10
-  levels,     // 3
-  collisions  // 0     ID collisions - same object structure already ran through generator
+  id,             // g3:L0:18177904389-L1:8589301314-L2:10
+  levels,         // 3
+  collisionCount  // 0     ID collisions - same object structure already ran through generator
 } = getStructureInfo(user)
 
 // Get info for a compact id
 const {
-  id,         // cd76ea96
-  levels,     // 3
-  collisions  // 0     ID collisions - same object structure already ran through generator
+  id,             // g3c:78504b7cb092c733
+  levels,         // 3
+  collisionCount  // 0
 } = getCompactInfo(user)
 
 // get all of the data being stored about the state - debugging info
@@ -87,6 +102,23 @@ Generates a unique ID string based on the structure of the provided object.
   - `obj`: The object to generate an ID for.
   - `config` (optional): Configuration options for ID generation.
 - **Returns**: A string representing the structure ID.
+
+### `getCompactId(obj, config?): string`
+
+The structure ID hashed to a fixed length: `g3c:` and 16 hex characters, the XXH64 hash
+(seed 0) of the full ID. Use it where length matters, such as an HTTP header or a database
+key. The full ID shows which nesting level differs between two structures; a compact one
+doesn't.
+
+### `compactStructureId(id: string): string`
+
+Turns a full `g3:` ID into its compact form without the object. A compact ID is returned
+unchanged; anything else throws a `TypeError`.
+
+### `parseIdVersion(id: string): { version: number; compact: boolean } | undefined`
+
+Reads the version marker: `parseIdVersion('g3c:…')` is `{ version: 3, compact: true }`.
+Returns `undefined` for strings without a marker, such as IDs stored by genome 2.
 
 ### `getStructureInfo(obj: Record<string, any>, config?: StructureIdConfig): { id: string; levels: number; collisionCount: number; }`
 
@@ -143,8 +175,8 @@ const obj2 = { name: "Alice", age: 25 };
 const id1 = generateStructureId(obj1, config);
 const id2 = generateStructureId(obj2, config);
 
-console.log(id1); // "L0:0-L1:5"
-console.log(id2); // "L0:1-L1:5"
+console.log(id1); // "g3:L0:0-L1:5"
+console.log(id2); // "g3:L0:1-L1:5"
 console.log(id1 === id2); // false (even though structure is identical)
 ```
 
@@ -275,46 +307,35 @@ function assignUniqueIds<T>(objects: T[]): Map<T, string> {
 - Safe: Handles circular references without issues
 - Deterministic: Property order doesn't affect the generated ID
 
-## Protocol helpers: `genome/protocol`
+## ID versions
 
-Helpers for removing fields from a JSON value in a way the receiver can verify. A sender (a
-proxy, an API) filters a value and labels it with an ID naming exactly what it took out. The
-receiver puts typed placeholders back and checks that the result has the original structure.
-If it doesn't, it falls back to asking for the full value.
+Every ID starts with a version marker: `g3:` for a full ID, `g3c:` for a compact one.
+genome promises that **the same value gets the same ID for as long as the marker stays
+the same**, in any process, on any machine, and across genome releases.
 
-```typescript
-import { filter, verify } from 'genome/protocol'
+- The marker changes only when the IDs for the same value change. That is always a major
+  release of genome.
+- A major release that leaves IDs unchanged keeps the marker. genome 4 may still produce
+  `g3:` IDs.
+- [`spec/ids.json`](spec/ids.json) lists values with their full and compact IDs. The tests
+  check every one, so an accidental change fails CI. Another implementation can test
+  against the same file; it ships with the package as `genome/spec/ids.json`.
 
-// Sender
-const { value, id, skipped } = filter(order, ['items[*].internalCode', 'customer.notes'])
-// id: "L0:…-L3:11~customer.notes:z,items[*].internalCode:s"  (plain ASCII, header-safe)
-// skipped: paths that couldn't be removed safely, with the reason
+This is what lets two systems on different genome versions compare IDs: if the markers
+match, the IDs are comparable. If they don't, `parseIdVersion` tells you why they differ.
 
-// Receiver
-const result = verify(value, id)
-if (result.ok) use(result.value) // placeholders ('' / 0 / false / null / {} / []) restored
-else refetchUnfiltered()
-```
+## Protocol helpers moved
 
-| Export | What it does |
-|---|---|
-| `filter(value, paths)` | Removes the paths that are safe to remove (leaves of one type, or null plus one type, present everywhere the path reaches). Returns `{ value, id, removed, skipped }`. Never modifies the input. |
-| `verify(value, id)` | Restores placeholders where keys are missing (real values always win) and checks the structure. Returns `{ ok: true, value, removed }` or `{ ok: false, reason }`. |
-| `fill(value, removed)` | Just the placeholder step. |
-| `typedPaths(value)` | Every leaf path with its type, sorted. |
-| `structureId(value)` | Structure ID with the protocol's options: array length ignored, no caching. |
-| `formatId` / `parseId` | Build and read IDs. `parseId` rejects anything malformed or non-canonical. |
-
-Paths use the proxy-analytics syntax: `price`, `items[*].price`, `byId.{*}.name`, `["a.b"]`.
-The full rules are in [docs/protocol.md](docs/protocol.md). The shared test vectors ship
-with the package as `genome/spec/vectors.json`.
+`genome/protocol` (removing fields from a JSON value in a way the receiver can verify)
+moved to [`@proxy-analytics/protocol`](https://github.com/overthemike/proxy-analytics-protocol)
+in genome 3. It depends on genome, and genome no longer knows about it.
 
 ## How It Works
 
 The library uses a bit-wise approach to generate structure IDs:
 
 1. Each JavaScript type gets a unique bit value (`number`, `string`, `object`, etc.)
-2. Each property name gets a unique bit value the first time it's encountered
+2. Each property name gets a bit value from hashing the name (xxHash32), cached the first time it's encountered, so the same name gets the same value in every process
 3. These bit values are consistently used for the same types and property names
 4. The object is traversed, and hash values are calculated for each level of nesting
 5. The final ID is formed by combining these level hashes
@@ -327,7 +348,8 @@ This approach ensures:
 
 ## Performance Considerations
 
-- The library maintains a global mapping of property names to bit values, which grows as more unique property names are encountered
+- The library maintains a global mapping of property names to bit values, which grows as more unique property names are encountered. Each name is hashed once; after that, IDs are built from cached bit values only
+- `getCompactId` hashes the full ID string once with XXH64, which uses BigInt arithmetic. It costs a little more than `generateStructureId`, once per call
 - For very large or complex objects, the bit values might become quite large (using BigInt internally)
 - Circular references are handled efficiently without stack overflows
 

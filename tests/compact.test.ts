@@ -256,13 +256,13 @@ describe("Compact ID Functions", () => {
 			// Should be the same ID (now cached)
 			expect(info2.id).toBe(info.id)
 
-			// Create another unique object
-			const obj2 = { uniqueValue: Math.random() }
+			// An object with a different structure
+			const obj2 = { otherValue: Math.random() }
 
 			// This should hit the else branch again
 			const info3 = getCompactInfo(obj2)
 
-			// Different object should have different ID
+			// Different structure should have different ID
 			expect(info3.id).not.toBe(info.id)
 		})
 	})

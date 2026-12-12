@@ -327,3 +327,100 @@ export function xxHash32(input: Uint8Array | string, seed = 0): string {
 	// turn any negatives back into a positive number;
 	return acc < 0 ? (acc + 4294967296).toString(16) : acc.toString(16)
 }
+
+const MASK64 = 0xffffffffffffffffn
+const PRIME64_1 = 0x9e3779b185ebca87n
+const PRIME64_2 = 0xc2b2ae3d27d4eb4fn
+const PRIME64_3 = 0x165667b19e3779f9n
+const PRIME64_4 = 0x85ebca77c2b2ae63n
+const PRIME64_5 = 0x27d4eb2f165667c5n
+
+const rotl64 = (x: bigint, r: bigint): bigint => ((x << r) | (x >> (64n - r))) & MASK64
+
+const read64 = (b: Uint8Array, i: number): bigint =>
+	BigInt(b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) & 0xffffffffn |
+	((BigInt(b[i + 4] | (b[i + 5] << 8) | (b[i + 6] << 16) | (b[i + 7] << 24)) & 0xffffffffn) << 32n)
+
+const read32 = (b: Uint8Array, i: number): bigint =>
+	BigInt((b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0)
+
+const round64 = (acc: bigint, lane: bigint): bigint =>
+	(rotl64((acc + lane * PRIME64_2) & MASK64, 31n) * PRIME64_1) & MASK64
+
+const mergeRound64 = (acc: bigint, val: bigint): bigint =>
+	(((acc ^ round64(0n, val)) * PRIME64_1) + PRIME64_4) & MASK64
+
+/**
+ * XXH64, as specified by xxHash (https://github.com/Cyan4973/xxHash/blob/dev/doc/xxhash_spec.md).
+ * Matches every other XXH64 implementation, so another language can produce the
+ * same value. Strings are hashed as UTF-8.
+ *
+ * Uses BigInt for exact 64-bit arithmetic, which is slower than xxHash32; genome
+ * only calls it once per compact ID, on the full structure ID string.
+ *
+ * @param input - byte array or string
+ * @param seed - optional 64-bit unsigned seed
+ * @returns 16 lowercase hex characters, zero-padded
+ *
+ * @example
+ * ```javascript
+ * xxHash64("") // "ef46db3751d8e999"
+ * xxHash64("abc") // "44bc2cf5ad770999"
+ * ```
+ */
+export function xxHash64(input: Uint8Array | string, seed: bigint = 0n): string {
+	const b =
+		typeof input === "string"
+			? // biome-ignore lint/suspicious/noAssignInExpressions: allow
+				(encoder ??= new TextEncoder()).encode(input)
+			: input
+	const len = b.length
+	const s = seed & MASK64
+	let offset = 0
+	let h: bigint
+
+	if (len >= 32) {
+		let v1 = (s + PRIME64_1 + PRIME64_2) & MASK64
+		let v2 = (s + PRIME64_2) & MASK64
+		let v3 = s
+		let v4 = (s - PRIME64_1) & MASK64
+		const limit = len - 32
+		for (; offset <= limit; offset += 32) {
+			v1 = round64(v1, read64(b, offset))
+			v2 = round64(v2, read64(b, offset + 8))
+			v3 = round64(v3, read64(b, offset + 16))
+			v4 = round64(v4, read64(b, offset + 24))
+		}
+		h = (rotl64(v1, 1n) + rotl64(v2, 7n) + rotl64(v3, 12n) + rotl64(v4, 18n)) & MASK64
+		h = mergeRound64(h, v1)
+		h = mergeRound64(h, v2)
+		h = mergeRound64(h, v3)
+		h = mergeRound64(h, v4)
+	} else {
+		h = (s + PRIME64_5) & MASK64
+	}
+
+	h = (h + BigInt(len)) & MASK64
+
+	for (; offset + 8 <= len; offset += 8) {
+		h ^= round64(0n, read64(b, offset))
+		h = (rotl64(h, 27n) * PRIME64_1 + PRIME64_4) & MASK64
+	}
+	if (offset + 4 <= len) {
+		h ^= (read32(b, offset) * PRIME64_1) & MASK64
+		h = (rotl64(h, 23n) * PRIME64_2 + PRIME64_3) & MASK64
+		offset += 4
+	}
+	for (; offset < len; offset++) {
+		h ^= (BigInt(b[offset]) * PRIME64_5) & MASK64
+		h = (rotl64(h, 11n) * PRIME64_1) & MASK64
+	}
+
+	h ^= h >> 33n
+	h = (h * PRIME64_2) & MASK64
+	h ^= h >> 29n
+	h = (h * PRIME64_3) & MASK64
+	h ^= h >> 32n
+
+	return h.toString(16).padStart(16, "0")
+}
