@@ -49,17 +49,7 @@
 				"default": "./dist/index.cjs"
 			}
 		},
-		"./protocol": {
-			"import": {
-				"types": "./dist/protocol.d.ts",
-				"default": "./dist/protocol.js"
-			},
-			"require": {
-				"types": "./dist/protocol.d.cts",
-				"default": "./dist/protocol.cjs"
-			}
-		},
-		"./spec/vectors.json": "./spec/vectors.json"
+		"./spec/ids.json": "./spec/ids.json"
 	},
 	"files": [
 		"dist",
@@ -85,7 +75,7 @@
 		"check:package": "publint --strict && attw --pack . --profile node16",
 		"changeset": "changeset",
 		"prepublishOnly": "pnpm build && pnpm test && pnpm check:package",
-		"vectors": "pnpm build && node scripts/generate-vectors.mjs"
+		"ids": "pnpm build && node scripts/print-ids.mjs"
 	},
 	"publishConfig": {
 		"access": "public"

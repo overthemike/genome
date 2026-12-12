@@ -1,9 +1,23 @@
 /**
  * @fileoverview Deterministic structure ID generation for JavaScript objects using hierarchical hashing and collision-resistant algorithms
- * @module @synpatico/genome
+ * @module genome
  */
 
-import { hash, xxHash32 } from './hash'
+import { xxHash32, xxHash64 } from './hash'
+
+/**
+ * Version of the ID format. It changes only when the IDs genome produces for
+ * the same value change, and that is always a major release. A later major
+ * that leaves IDs unchanged keeps this number, so systems on different genome
+ * versions can still compare IDs.
+ */
+export const ID_VERSION = 3
+
+/** Starts every full structure ID: `g3:L0:…-L1:…`. */
+export const ID_PREFIX = `g${ID_VERSION}:`
+
+/** Starts every compact structure ID: `g3c:` and 16 hex characters. */
+export const COMPACT_PREFIX = `g${ID_VERSION}c:`
 
 /**
  * Bit flags for different JavaScript types used in structure hashing
@@ -156,23 +170,31 @@ export function getStructureIdConfig(): StructureIdConfig {
  *
  * @param obj - The value to generate a structure ID for
  * @param config - Optional configuration to override global settings
- * @returns A hierarchical structure ID in format "L0:hash-L1:hash-L2:hash..."
+ * @returns A hierarchical structure ID in format "g3:L0:hash-L1:hash-L2:hash..."
  *
  * @example
  * ```javascript
  * const obj = { users: [{ id: 1, name: "John" }] };
  * const id = generateStructureId(obj);
- * // Returns: "L0:384729-L1:8374629-L2:9283746"
+ * // Returns: "g3:L0:384729-L1:8374629-L2:9283746"
  * ```
  *
  * @example
  * ```javascript
  * // Empty objects and arrays have special IDs
- * generateStructureId({});  // Returns: "{}"
- * generateStructureId([]);  // Returns: "[]"
+ * generateStructureId({});  // Returns: "g3:{}"
+ * generateStructureId([]);  // Returns: "g3:[]"
  * ```
  */
-export const generateStructureId = (obj: unknown, config?: StructureIdConfig): string => {
+export const generateStructureId = (obj: unknown, config?: StructureIdConfig): string =>
+	ID_PREFIX + rawStructureId(obj, config)
+
+/**
+ * The structure ID without its version prefix. The caches, collision
+ * signatures and exported state all use this form.
+ * @private
+ */
+const rawStructureId = (obj: unknown, config?: StructureIdConfig): string => {
 	const emptyObj = isObject(obj) && Object.keys(obj).length === 0
 	const emptyArr = Array.isArray(obj) && (obj as unknown[]).length === 0
 
@@ -409,7 +431,7 @@ export function getStructureSignature(obj: unknown): string {
 		return OBJECT_SIGNATURE_CACHE.get(obj) as string
 	}
 
-	const tempId = generateStructureId(obj, { newIdOnCollision: false })
+	const tempId = rawStructureId(obj, { newIdOnCollision: false })
 	const signature = tempId.split('-').slice(1).join('-')
 
 	OBJECT_SIGNATURE_CACHE.set(obj, signature)
@@ -503,7 +525,7 @@ export function registerStructureSignatures(signatures: Array<StructureRegistrat
  * const info = getStructureInfo({ users: [{ id: 1, name: "John" }] });
  * console.log(info);
  * // {
- * //   id: "L0:384729-L1:8374629-L2:9283746",
+ * //   id: "g3:L0:384729-L1:8374629-L2:9283746",
  * //   levels: 3,
  * //   collisionCount: 0
  * // }
@@ -544,7 +566,7 @@ export function getStructureInfo(
 	const structureSignature =
 		cacheable && OBJECT_SIGNATURE_CACHE.has(obj)
 			? (OBJECT_SIGNATURE_CACHE.get(obj) as string)
-			: generateStructureId(obj, plain).split('-').slice(1).join('-')
+			: rawStructureId(obj, plain).split('-').slice(1).join('-')
 
 	const collisionCount = STRUCTURE_HASH_COUNTER.get(structureSignature) || 0
 
@@ -552,7 +574,7 @@ export function getStructureInfo(
 	if (effectiveConfig.newIdOnCollision) {
 		const l0Hash = BigInt(collisionCount)
 		const l0Part = `L0:${l0Hash}`
-		id = [l0Part, structureSignature].join('-')
+		id = ID_PREFIX + [l0Part, structureSignature].join('-')
 	} else {
 		id = generateStructureId(obj, plain)
 	}
@@ -668,23 +690,63 @@ export function importStructureState(state: StructureState): void {
 }
 
 /**
- * Generates a compact, fixed-length structure ID using SHA-256 hashing.
- * Useful when you need consistent-length IDs regardless of object depth.
+ * Generates a compact, fixed-length structure ID: `g3c:` followed by the
+ * XXH64 hash (seed 0) of the full structure ID, as 16 hex characters.
+ * Use it where length matters, such as an HTTP header. The full ID shows
+ * which level differs between two structures; the compact one doesn't.
  *
  * @param obj - The object to generate a compact ID for
  * @param config - Optional configuration to override global settings
- * @returns A 64-character hexadecimal hash string
+ * @returns `g3c:` and 16 lowercase hex characters
  *
  * @example
  * ```javascript
- * const compactId = getCompactId({ users: [{ id: 1, name: "John" }] });
- * console.log(compactId); // "a3f2b8c9d4e5f6a7b8c9d0e1f2a3b4c5..."
+ * getCompactId({ users: [{ id: 1, name: "John" }] })
+ * // "g3c:5f0e2a9c41b7d3e8"
  * ```
  */
-export const getCompactId = (obj: unknown, config?: StructureIdConfig): string => {
-	const fullId = generateStructureId(obj, config)
+export const getCompactId = (obj: unknown, config?: StructureIdConfig): string =>
+	compactStructureId(generateStructureId(obj, config))
 
-	return hash(fullId)
+/**
+ * Turns a full structure ID into its compact form, without the object.
+ * A compact ID is returned unchanged.
+ *
+ * @param id - A full (`g3:`) or compact (`g3c:`) structure ID
+ * @returns The compact ID
+ * @throws If `id` isn't a structure ID of this version
+ *
+ * @example
+ * ```javascript
+ * compactStructureId(generateStructureId(value)) === getCompactId(value) // true
+ * ```
+ */
+export function compactStructureId(id: string): string {
+	if (id.startsWith(COMPACT_PREFIX)) return id
+	if (!id.startsWith(ID_PREFIX)) {
+		throw new TypeError(`Not a genome ${ID_PREFIX} structure ID: ${id.slice(0, 32)}`)
+	}
+	return COMPACT_PREFIX + xxHash64(id)
+}
+
+/**
+ * Reads the version marker at the start of a structure ID.
+ *
+ * @param id - Any string
+ * @returns The ID format version and whether the ID is compact, or
+ * `undefined` if the string doesn't start with a version marker
+ *
+ * @example
+ * ```javascript
+ * parseIdVersion("g3:L0:1-L1:2")       // { version: 3, compact: false }
+ * parseIdVersion("g3c:ef46db3751d8e999") // { version: 3, compact: true }
+ * parseIdVersion("L0:1-L1:2")          // undefined (genome 2 or earlier)
+ * ```
+ */
+export function parseIdVersion(id: string): { version: number; compact: boolean } | undefined {
+	const match = /^g(\d+)(c?):/.exec(id)
+	if (!match) return undefined
+	return { version: Number(match[1]), compact: match[2] === 'c' }
 }
 
 /**
@@ -693,14 +755,14 @@ export const getCompactId = (obj: unknown, config?: StructureIdConfig): string =
  *
  * @param obj - The object to analyze
  * @param config - Optional configuration to override global settings
- * @returns Structure info with compact hash ID
+ * @returns Structure info with the compact ID
  *
  * @example
  * ```javascript
  * const info = getCompactInfo({ users: [] });
  * console.log(info);
  * // {
- * //   id: "a3f2b8c9d4e5f6a7b8c9d0e1f2a3b4c5...",
+ * //   id: "g3c:0b1d9e4f7a2c8355",
  * //   levels: 2,
  * //   collisionCount: 0
  * // }
@@ -715,8 +777,6 @@ export const getCompactInfo = (
 	collisionCount: number
 } => {
 	const info = getStructureInfo(obj, config)
-
-	info.id = hash(info.id)
-
-	return info
+	// A copy: getStructureInfo may return its cached object.
+	return { ...info, id: compactStructureId(info.id) }
 }
